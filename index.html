@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Inclined Plane with Friction</title>
+  <style>
+    body { text-align: center; font-family: Arial, sans-serif; }
+    canvas { background: #fff; border: 1px solid #333; margin-top: 10px; }
+    .controls { margin: 10px; }
+    button, input { margin: 5px; padding: 6px 10px; }
+  </style>
+</head>
+<body>
+  <h2>Inclined Plane with Friction</h2>
+  <div class="controls">
+    <label>Friction Coefficient μ:
+      <input type="number" id="mu" value="0.5" step="0.05" min="0" max="2">
+    </label>
+    <button id="toggleFriction">Friction: ON</button>
+    <button id="toggleFBD">Show FBD: OFF</button>
+    <button id="reset">Reset</button>
+  </div>
+  <canvas id="simCanvas" width="600" height="400"></canvas>
+
+  <script>
+    const canvas = document.getElementById("simCanvas");
+    const ctx = canvas.getContext("2d");
+
+    // Constants
+    const g = 9.81;
+    const mass = 10;
+    const theta = 30 * Math.PI/180;  // fixed 30 degrees
+    const boxSize = 40;
+
+    // Ramp geometry
+    const rampOrigin = {x: 100, y: 300};
+    const rampLength = 400;
+    const rampHeight = rampLength * Math.sin(theta);
+
+    // State
+    let mu = parseFloat(document.getElementById("mu").value);
+    let frictionOn = true;
+    let fbdOn = false;
+
+    let s = 50; // position along ramp (px)
+    let v = 0;
+    let a = 0;
+
+    // Controls
+    document.getElementById("mu").addEventListener("input", e => {
+      mu = parseFloat(e.target.value);
+    });
+    document.getElementById("toggleFriction").addEventListener("click", () => {
+      frictionOn = !frictionOn;
+      document.getElementById("toggleFriction").textContent = "Friction: " + (frictionOn?"ON":"OFF");
+    });
+    document.getElementById("toggleFBD").addEventListener("click", () => {
+      fbdOn = !fbdOn;
+      document.getElementById("toggleFBD").textContent = "Show FBD: " + (fbdOn?"ON":"OFF");
+    });
+    document.getElementById("reset").addEventListener("click", () => {
+      s = 50; v = 0; a = 0; frictionOn = true;
+      document.getElementById("toggleFriction").textContent = "Friction: ON";
+    });
+
+    // Helpers
+    function slopeCoords(s) {
+      return {
+        x: rampOrigin.x + s * Math.cos(theta),
+        y: rampOrigin.y - s * Math.sin(theta)
+      };
+    }
+
+    function drawRamp() {
+      ctx.fillStyle = "#ddd";
+      ctx.beginPath();
+      ctx.moveTo(rampOrigin.x, rampOrigin.y);
+      ctx.lineTo(rampOrigin.x + rampLength * Math.cos(theta), rampOrigin.y - rampHeight);
+      ctx.lineTo(rampOrigin.x + rampLength * Math.cos(theta), rampOrigin.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#333";
+      ctx.stroke();
+    }
+
+    function drawBox(pos) {
+      ctx.save();
+      ctx.translate(pos.x, pos.y);
+      ctx.rotate(-theta);
+      ctx.fillStyle = "#66c";
+      ctx.fillRect(-boxSize/2, -boxSize, boxSize, boxSize);
+      ctx.restore();
+    }
+
+    function drawArrow(x1,y1,x2,y2,color,label) {
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x1,y1);
+      ctx.lineTo(x2,y2);
+      ctx.stroke();
+      let ang = Math.atan2(y2-y1, x2-x1);
+      ctx.beginPath();
+      ctx.moveTo(x2,y2);
+      ctx.lineTo(x2-10*Math.cos(ang-Math.PI/6), y2-10*Math.sin(ang-Math.PI/6));
+      ctx.lineTo(x2-10*Math.cos(ang+Math.PI/6), y2-10*Math.sin(ang+Math.PI/6));
+      ctx.closePath();
+      ctx.fill();
+      ctx.font = "14px Arial";
+      ctx.fillText(label, x2+5, y2-5);
+    }
+
+    function drawFBD(pos) {
+      if (!fbdOn) return;
+      const mg = mass*g;
+      const N = mg*Math.cos(theta);
+      const downslope = mg*Math.sin(theta);
+      const fMax = mu*N;
+
+      // Gravity (vertical down)
+      drawArrow(pos.x,pos.y,pos.x,pos.y+mg*0.08,"red","mg");
+      // Normal (perpendicular to ramp)
+      drawArrow(pos.x,pos.y,pos.x - N*Math.sin(theta)*0.08,pos.y - N*Math.cos(theta)*0.08,"green","N");
+      if (frictionOn && downslope > 0.01) {
+        let f = Math.min(fMax, downslope);
+        drawArrow(pos.x,pos.y,pos.x - f*Math.cos(theta)*0.08,pos.y + f*Math.sin(theta)*0.08,"orange","f");
+      }
+    }
+
+    function update(dt) {
+      const mg = mass*g;
+      const downslope = mg*Math.sin(theta);
+      const normal = mg*Math.cos(theta);
+      const maxF = mu*normal;
+
+      let net = downslope;
+      if (frictionOn) {
+        if (downslope <= maxF) {
+          net = 0;
+          v = 0; // static
+        } else {
+          net = downslope - maxF;
+        }
+      }
+      a = net/mass;
+      v += a*dt;
+      s += v*dt*60; // scaled so motion is visible
+    }
+
+    function animate() {
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      drawRamp();
+      const pos = slopeCoords(s);
+      drawBox(pos);
+      drawFBD(pos);
+      update(0.016);
+      requestAnimationFrame(animate);
+    }
+
+    animate();
+  </script>
+</body>
+</html>
